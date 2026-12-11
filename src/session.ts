@@ -1,6 +1,6 @@
 import { loadJson, saveJson, validateAccountId } from './store.js';
 import { mkdirSync } from 'node:fs';
-import { DATA_DIR, DEFAULT_WORKING_DIR } from './constants.js';
+import { DATA_DIR } from './constants.js';
 import { join } from 'node:path';
 import { logger } from './logger.js';
 
@@ -17,7 +17,8 @@ export interface ChatMessage {
 export interface Session {
   sdkSessionId?: string;
   previousSdkSessionId?: string;
-  workingDirectory: string;
+  /** Per-session override set by /cwd; when unset, config.workingDirectory applies. */
+  workingDirectory?: string;
   model?: string;
   state: SessionState;
   chatHistory: ChatMessage[];
@@ -35,7 +36,6 @@ export function createSessionStore() {
   function load(accountId: string): Session {
     validateAccountId(accountId);
     const session = loadJson<Session>(getSessionPath(accountId), {
-      workingDirectory: DEFAULT_WORKING_DIR,
       state: 'idle',
       chatHistory: [],
       maxHistoryLength: DEFAULT_MAX_HISTORY,
@@ -68,7 +68,7 @@ export function createSessionStore() {
     const session: Session = {
       sdkSessionId: undefined,          // explicitly clear so Object.assign removes it
       previousSdkSessionId: undefined,
-      workingDirectory: currentSession?.workingDirectory ?? DEFAULT_WORKING_DIR,
+      workingDirectory: currentSession?.workingDirectory,
       model: currentSession?.model,
       state: 'idle',
       chatHistory: [],

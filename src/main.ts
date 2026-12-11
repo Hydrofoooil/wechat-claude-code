@@ -253,12 +253,6 @@ async function runDaemon(): Promise<void> {
   const sessionStore = createSessionStore();
   const session: Session = sessionStore.load(account.accountId);
 
-  // Fix: backfill session workingDirectory from config if it's still the default process.cwd()
-  if (config.workingDirectory && session.workingDirectory === process.cwd()) {
-    session.workingDirectory = config.workingDirectory;
-    sessionStore.save(account.accountId, session);
-  }
-
   // Fix: reset stale non-idle state on startup (e.g. after crash)
   if (session.state !== 'idle') {
     logger.warn('Resetting stale session state on startup', { state: session.state });
@@ -386,7 +380,7 @@ async function handleMessage(
       accountId: account.accountId,
       session,
       updateSession,
-      clearSession: () => sessionStore.clear(account.accountId),
+      clearSession: () => sessionStore.clear(account.accountId, session),
       getChatHistoryText: (limit?: number) => sessionStore.getChatHistoryText(session, limit),
       text: userText,
     };

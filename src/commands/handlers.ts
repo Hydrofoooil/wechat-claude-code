@@ -1,7 +1,6 @@
 import type { CommandContext, CommandResult } from './router.js';
 import { scanAllSkills, formatSkillList, findSkill, type SkillInfo } from '../claude/skill-scanner.js';
 import { loadConfig, saveConfig } from '../config.js';
-import { DEFAULT_WORKING_DIR } from '../constants.js';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, basename, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -53,6 +52,11 @@ export function invalidateSkillCache(): void {
   cachedSkills = null;
 }
 
+/** 会话的 /cwd 覆盖优先，否则使用 config.json 中的默认工作目录 */
+function workingDir(ctx: CommandContext): string {
+  return (ctx.session.workingDirectory || loadConfig().workingDirectory).replace(/^~/, homedir());
+}
+
 export function handleHelp(_args: string): CommandResult {
   return { reply: HELP_TEXT, handled: true };
 }
@@ -65,7 +69,7 @@ export function handleClear(ctx: CommandContext): CommandResult {
 
 export function handleCwd(ctx: CommandContext, args: string): CommandResult {
   if (!args) {
-    return { reply: `当前工作目录: ${ctx.session.workingDirectory}\n用法: /cwd <路径>`, handled: true };
+    return { reply: `当前工作目录: ${workingDir(ctx)}\n用法: /cwd <路径>`, handled: true };
   }
   ctx.updateSession({ workingDirectory: args });
   return { reply: `✅ 工作目录已切换为: ${args}`, handled: true };
@@ -84,7 +88,7 @@ export function handleStatus(ctx: CommandContext): CommandResult {
   const lines = [
     '📊 会话状态',
     '',
-    `工作目录: ${s.workingDirectory}`,
+    `工作目录: ${workingDir(ctx)}`,
     `模型: ${s.model ?? '默认'}`,
     `会话ID: ${s.sdkSessionId ?? '无'}`,
     `状态: ${s.state}`,
@@ -124,9 +128,8 @@ export function handleHistory(ctx: CommandContext, args: string): CommandResult 
 
 /** 完全重置会话（包括工作目录等设置） */
 export function handleReset(ctx: CommandContext): CommandResult {
-  const newSession = ctx.clearSession();
-  newSession.workingDirectory = DEFAULT_WORKING_DIR;
-  Object.assign(ctx.session, newSession);
+  Object.assign(ctx.session, ctx.clearSession());
+  ctx.updateSession({ workingDirectory: undefined, model: undefined });
   return { reply: '✅ 会话已完全重置，所有设置恢复默认。', handled: true };
 }
 
@@ -200,7 +203,7 @@ export function handleSend(ctx: CommandContext, args: string): CommandResult {
 
   const resolved = args.startsWith('/')
     ? args
-    : resolve(ctx.session.workingDirectory, args.replace(/^~/, homedir()));
+    : resolve(workingDir(ctx), args.replace(/^~/, homedir()));
   if (!existsSync(resolved)) {
     return { reply: `文件不存在: ${resolved}`, handled: true };
   }
